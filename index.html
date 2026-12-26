@@ -1,0 +1,106 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>دنیای ستاره‌ها</title>
+<style>
+:root{color-scheme:light dark;--ink:#1d2350;--pan:#ffffffd9}
+@media(prefers-color-scheme:dark){:root{--ink:#eef0ff;--pan:#1b1f3ad9}}
+*{margin:0;box-sizing:border-box;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;overflow:hidden;font-family:Tahoma,sans-serif;color:var(--ink)}
+canvas#c{position:fixed;inset:0;width:100%;height:100%}
+#joy{position:fixed;left:24px;bottom:calc(28px + env(safe-area-inset-bottom,0px));width:128px;height:128px;border-radius:50%;background:var(--pan);border:3px solid var(--ink);z-index:3}
+#knob{position:absolute;left:35px;top:35px;width:52px;height:52px;border-radius:50%;background:var(--ink);pointer-events:none}
+#btns{position:fixed;right:20px;bottom:calc(36px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;z-index:3}
+button{font:bold 16px Tahoma,sans-serif;color:var(--ink);background:var(--pan);border:3px solid var(--ink);border-radius:12px;padding:14px 18px}
+#snake{position:fixed;inset:0;display:none;background:#000c;z-index:2;align-items:center;flex-direction:column;gap:10px;padding-top:calc(30px + env(safe-area-inset-top,0px));color:#fff}
+#media{position:fixed;inset:0;display:none;background:#000e;z-index:2;align-items:center;justify-content:center;padding-bottom:180px}
+#vd,#pic{display:none;max-width:92vw;max-height:65vh}#vd{touch-action:auto}
+#s{width:min(86vw,48vh);height:min(86vw,48vh);background:#9bbc0f;border:10px solid #222;border-radius:14px}
+</style><body><canvas id="c"></canvas>
+<div id="media"><video id="vd" controls playsinline preload="none" src="video.mp4"></video><img id="pic" src="photo.jpg"></div>
+<div id="snake"><b id="sc"></b><canvas id="s" width="300" height="300"></canvas><small>با جوی‌استیک مار رو هدایت کن</small></div>
+<div id="btns"></div><div id="joy"><div id="knob"></div></div><audio id="au" loop preload="none" src="song1.mp3"></audio>
+<script>
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),W=2400;
+const img=s=>{const i=new Image;i.src=s;return i};
+const me=img('me.png'),phone=img('phone.png'),hp=img('headphone.png');
+const dark=matchMedia('(prefers-color-scheme:dark)');
+let p={x:1200,y:1200},C={x:1550,y:1100,a:-.5},drive=false,snake=false,jx=0,jy=0,step=0,face=1,speed=0,last=0;
+const PH={x:850,y:950},HP={x:1150,y:1650};
+const stars=Array.from({length:900},(_,i)=>({x:Math.random()*W,y:Math.random()*W,r:1+Math.random()*(i%25?1.5:4),t:Math.random()*7}));
+let VW,VH;function size(){const d=devicePixelRatio||1;VW=innerWidth;VH=innerHeight;c.width=VW*d;c.height=VH*d;g.setTransform(d,0,0,d,0,0);g.imageSmoothingEnabled=false}
+addEventListener('resize',size);size();
+const joy=$('joy');let jid=null;
+function jm(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-64)/45,y=(e.clientY-r.top-64)/45,m=Math.hypot(x,y);if(m>1){x/=m;y/=m}jx=x;jy=y;$('knob').style.transform=`translate(${x*38}px,${y*38}px)`}
+joy.onpointerdown=e=>{jid=e.pointerId;joy.setPointerCapture(jid);jm(e)};
+joy.onpointermove=e=>{if(e.pointerId===jid)jm(e)};
+joy.onpointerup=joy.onpointercancel=()=>{jid=null;jx=jy=0;$('knob').style.transform=''};
+const near=(o,d=130)=>Math.hypot(p.x-o.x,p.y-o.y)<d,au=$('au');
+let shown='';
+function buttons(){let l=[];
+if(app){if(app=='menu')l=[['take','بازی مار'],['video','تماشای ویدیو'],['photo','دیدن عکس']];else{if(app=='snake'&&S.dead)l.push(['take','دوباره']);l.push(['menu','برگشت'])}l.push(['close','بستن گوشی'])}
+else{if(drive)l.push(['out','پیاده شو']);else{if(near(C,170))l.push(['in','سوار ماشین شو']);if(near(PH))l.push(['menu','گوشی رو بردار']);if(near(HP)&&au.paused)l.push(['s1','آهنگ بایپولار'],['s2','آهنگ دوم'])}
+if(!au.paused)l.push(['next','آهنگ بعدی'],['stop','هدفون رو دربیار'])}
+const k=JSON.stringify(l);if(k===shown)return;shown=k;$('btns').replaceChildren(...l.map(([a,t])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>act(a);return b}))}
+function act(a){
+if(a=='in'){drive=true}
+if(a=='out'){drive=false;speed=0;p={x:C.x,y:Math.min(W-60,C.y+110)}}
+if(['menu','take','video','photo','close'].includes(a))open_(a);
+if(a=='s1'||a=='s2')song(a=='s1'?0:1);if(a=='next')song(1-track);
+if(a=='stop')au.pause();
+shown='';buttons()}
+let app='',track=0;const vd=$('vd'),songs=[au.src,new URL('song2.m4a',location.href).href];
+function song(i){if(au.src!=songs[i])au.src=songs[i];track=i;au.play().catch(()=>{})}
+function open_(a){app=a=='close'?'':a=='take'?'snake':a;snake=!!app;vd.pause();
+$('snake').style.display=app=='snake'?'flex':'none';$('media').style.display=app&&app!='snake'?'flex':'none';
+vd.style.display=app=='video'?'block':'none';$('pic').style.display=app=='photo'?'block':'none';
+if(app=='snake')reset();if(app=='video'){au.pause();vd.play().catch(()=>{})}}
+let S,tick=0;const sg=$('s').getContext('2d');
+function food(){let f;do f=[Math.random()*15|0,Math.random()*15|0];while(S.b.some(q=>q[0]==f[0]&&q[1]==f[1]));return f}
+function reset(){S={b:[[7,7],[6,7],[5,7]],d:[1,0],n:[1,0],n0:0,dead:false};S.f=food();tick=0;draws()}
+function draws(){sg.clearRect(0,0,300,300);sg.fillStyle='#0f380f';S.b.forEach(q=>sg.fillRect(q[0]*20+1,q[1]*20+1,18,18));sg.beginPath();sg.arc(S.f[0]*20+10,S.f[1]*20+10,8,0,7);sg.fill();$('sc').textContent=(S.dead?'باختی! ':'')+'امتیاز: '+S.n0}
+function snakeStep(){const h=[S.b[0][0]+S.n[0],S.b[0][1]+S.n[1]];S.d=S.n;const eat=h[0]==S.f[0]&&h[1]==S.f[1];
+if(h.some(v=>v<0||v>14)||S.b.slice(0,eat?undefined:-1).some(q=>q[0]==h[0]&&q[1]==h[1])){S.dead=true}else{S.b.unshift(h);if(eat){S.n0++;S.f=food()}else S.b.pop()}draws()}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lg=document.createElement('canvas');lg.width=40;lg.height=38;const q=lg.getContext('2d');
+function limb(a,b,w,col){const n=24;for(let i=0;i<=n;i++){const x=a[0]+(b[0]-a[0])*i/n,y=a[1]+(b[1]-a[1])*i/n;q.fillStyle=col;q.fillRect(Math.round(x-w/2),Math.round(y-1),w,3)}}
+function legs(w){q.clearRect(0,0,40,38);
+[[1,Math.PI,'#1b1a1f',17],[0,0,'#2b2a30',23]].forEach(([front,o,col,hx])=>{const a=step+o,sw=w?Math.sin(a):0,lift=w?Math.max(0,Math.cos(a))*4:0;
+const hip=[hx,2],foot=[hx+sw*8+(w?0:(front?-1:1)),32-lift],knee=[(hip[0]+foot[0])/2+lift*.6,(hip[1]+foot[1])/2];
+limb(hip,knee,8,col);limb(knee,foot,7,col);const fx=Math.round(foot[0]),fy=Math.round(foot[1]);q.fillStyle='#0c0c0f';q.fillRect(fx-5,fy,12,6);q.fillStyle='#f2f2f2';q.fillRect(fx-4,fy+1,10,3);q.fillStyle='#8a8a92';q.fillRect(fx-4,fy+4,10,1)});
+q.fillStyle='#232228';q.fillRect(12,0,16,5)}
+function arm(sx,dx,px,a){g.save();g.translate(px,100);g.rotate(a);g.drawImage(me,sx,95,23,87,dx-px,-5,23,87);g.restore()}
+function hero(x,y,w){g.save();g.translate(x,y);g.scale(.55*face,.55);g.translate(-56,-300);
+const s=w?Math.sin(step):0,b=w?-Math.abs(Math.cos(step))*3:0;legs(w);g.drawImage(lg,-24,170+b,160,152);
+g.translate(0,b);g.drawImage(me,22,0,68,182,22,0,68,182);g.drawImage(me,0,0,22,96,0,0,22,96);g.drawImage(me,90,0,22,96,90,0,22,96);
+arm(0,0,20,s*.16);arm(89,89,92,-s*.16);
+if(!au.paused){g.lineCap='round';g.strokeStyle='#15151a';g.lineWidth=11;g.beginPath();g.moveTo(16,62);g.bezierCurveTo(8,-20,104,-20,96,62);g.stroke();g.strokeStyle='#9a9aa8';g.lineWidth=2;g.stroke();
+for(const ex of[18,94]){g.fillStyle='#15151a';g.beginPath();g.ellipse(ex,66,12,18,0,0,7);g.fill();g.strokeStyle='#9a9aa8';g.lineWidth=2;g.stroke()}}
+g.restore()}
+function sedan(){const D=dark.matches,r=(x,y,w,h,c,k=6)=>{g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,k);g.fill()};
+g.save();g.translate(C.x,C.y);g.rotate(C.a);r(-106,-48,220,108,'#0005',34);
+for(const x of[-78,42])for(const y of[-62,44]){r(x,y,40,18,'#08080a');r(x+12,y+5,16,8,'#777d8c',3)}
+r(-112,-54,224,108,D?'#8d96c8':'#05060a',34);r(-108,-50,216,100,'#1c1e26',31);r(-102,-44,204,26,'#2c2f3b',14);
+r(34,-34,66,68,'#242732',20);g.strokeStyle='#454a5c';g.lineWidth=2;g.beginPath();g.moveTo(50,-17);g.lineTo(98,-11);g.moveTo(50,17);g.lineTo(98,11);g.stroke();
+r(-60,-39,102,78,'#3d5273',22);r(-36,-35,56,70,'#14151b',10);r(-30,-29,44,9,'#343846',4);
+for(const y of[-59,49])r(24,y,13,10,'#1c1e26',3);
+r(-107,-48,12,96,'#08080a',4);
+for(const y of[-41,23]){r(-113,y,8,18,'#ff2b32',2);r(100,y,9,18,'#fff3c4',4)}
+g.restore()}
+function label(t,x,y){g.fillStyle=getComputedStyle(document.body).color;g.font='bold 14px Tahoma';g.textAlign='center';g.fillText(t,x,y)}
+function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;const m=Math.hypot(jx,jy),mv=m>.15;
+if(snake){if(app=='snake'&&mv&&!S.dead){const n=Math.abs(jx)>Math.abs(jy)?[Math.sign(jx),0]:[0,Math.sign(jy)];if(n[0]!=-S.d[0]||n[1]!=-S.d[1])S.n=n}if(app=='snake')tick+=dt;if(tick>.18&&!S.dead){tick=0;snakeStep()}}
+else if(drive){speed+=((mv?Math.min(1,m)*560:0)-speed)*Math.min(1,dt*2.2);
+if(mv){let d=Math.atan2(jy,jx)-C.a;d=Math.atan2(Math.sin(d),Math.cos(d));C.a+=clamp(d,-3.2*dt,3.2*dt)*Math.min(1,speed/120+.3)}
+C.x=clamp(C.x+Math.cos(C.a)*speed*dt,120,W-120);C.y=clamp(C.y+Math.sin(C.a)*speed*dt,120,W-120);p={x:C.x,y:C.y}}
+else if(mv){p.x=clamp(p.x+jx*230*dt,40,W-40);p.y=clamp(p.y+jy*230*dt,170,W-20);step+=dt*11*m;if(Math.abs(jx)>.2)face=Math.sign(jx)}
+const D=dark.matches,cx=clamp(p.x-VW/2,0,Math.max(0,W-VW)),cy=clamp(p.y-VH/2-50,0,Math.max(0,W-VH));
+g.fillStyle=D?'#070920':'#cfe6ff';g.fillRect(0,0,VW,VH);g.save();g.translate(-cx,-cy);
+for(const s of stars){if(s.x<cx-9||s.x>cx+VW+9||s.y<cy-9||s.y>cy+VH+9)continue;g.globalAlpha=.6+.4*Math.sin(t/600+s.t);g.fillStyle=D?'#fff':(s.r>2.5?'#f0a000':'#4a62b8');g.fillRect(s.x-s.r,s.y-s.r/3,s.r*2,s.r*.7);g.fillRect(s.x-s.r/3,s.y-s.r,s.r*.7,s.r*2)}
+g.globalAlpha=1;g.strokeStyle=D?'#4b55a0':'#5d78c0';g.lineWidth=6;g.strokeRect(0,0,W,W);
+const things=[[C.y,()=>{sedan();if(!drive)label('ماشین',C.x,C.y-90)}],
+[PH.y,()=>{g.shadowColor='#8fa0ff';g.shadowBlur=20;g.drawImage(phone,PH.x-25,PH.y-90,50,94);g.shadowBlur=0;label('گوشی',PH.x,PH.y-102)}],
+[HP.y,()=>{g.shadowColor='#8fa0ff';g.shadowBlur=20;if(au.paused)g.drawImage(hp,HP.x-41,HP.y-86,82,90);g.shadowBlur=0;label(au.paused?'هدفون':'♪ ♫ در حال پخش',HP.x,HP.y-98)}]];
+if(!drive)things.push([p.y,()=>hero(p.x,p.y,mv&&!snake)]);
+things.sort((a,b)=>a[0]-b[0]).forEach(a=>a[1]());g.restore();
+for(const[o,n]of[[C,'ماشین'],[PH,'گوشی'],[HP,'هدفون']]){const x=o.x-cx,y=o.y-cy;if(x<0||x>VW||y<0||y>VH){const X=clamp(x,45,VW-45),Y=clamp(y,40,VH-200);label('✦ '+n,X,Y)}}
+buttons();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script></body></html>
